@@ -9,10 +9,16 @@ commands:
   randomizer:
     description: Control the randomizer plugin.
     usage: |
-      /randomizer start|stop|new
-      /randomizer team create|join|leave|list|invite [args]
-      /randomizer graph
+      /randomizer start|stop|new|status
+      /randomizer team create|join|accept|leave|list|invite [args]
     aliases: [rand, rdm]
+  bookmark:
+    description: Toggle-bookmark the item in your hand, or /bookmark list|clear.
+    usage: |
+      /bookmark                 toggle bookmark for main-hand item
+      /bookmark list
+      /bookmark clear
+    aliases: [bm]
 
 permissions:
   randomizer.admin:

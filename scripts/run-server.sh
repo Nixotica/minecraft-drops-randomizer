@@ -7,7 +7,14 @@ set -euo pipefail
 PAPER_MC_VERSION="${PAPER_MC_VERSION:-1.21.4}"
 PAPER_API="https://api.papermc.io/v2/projects/paper/versions/${PAPER_MC_VERSION}"
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# When invoked via `nix run .#server`, this script lives in /nix/store (read-only).
+# Run all build/runtime operations in the user's working directory instead.
+ROOT="${RANDOMIZER_ROOT:-$PWD}"
+if [[ ! -f "${ROOT}/pom.xml" ]]; then
+  echo "[run-server] ERROR: run this from the project root (no pom.xml found at ${ROOT})." >&2
+  echo "[run-server]        cd into the randomizer-plugin checkout and retry, or set RANDOMIZER_ROOT." >&2
+  exit 1
+fi
 RUN_DIR="${ROOT}/run"
 PLUGINS_DIR="${RUN_DIR}/plugins"
 PAPER_JAR="${RUN_DIR}/paper-${PAPER_MC_VERSION}.jar"

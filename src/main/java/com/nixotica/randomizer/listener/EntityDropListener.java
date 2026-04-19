@@ -21,25 +21,24 @@ public class EntityDropListener implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onDeath(EntityDeathEvent e) {
         if (!plugin.isActive()) return;
+        if (!plugin.mappings().hasMappings()) return;
         LivingEntity ent = e.getEntity();
-        Material mapped = plugin.mappings().forEntity(ent.getType());
-        if (mapped == null) return;
-
         List<ItemStack> drops = e.getDrops();
         if (drops.isEmpty()) return;
 
+        Player killer = ent.getKiller();
+        String teamKey = killer == null ? null : plugin.teams().discoveryKey(killer.getUniqueId());
+
         for (int i = 0; i < drops.size(); i++) {
             ItemStack s = drops.get(i);
-            int amount = s == null ? 1 : s.getAmount();
+            if (s == null) continue;
+            Material origType = s.getType();
+            int amount = s.getAmount();
+            Material mapped = plugin.mappings().assignEntity(ent.getType(), origType);
             drops.set(i, new ItemStack(mapped, amount));
-        }
-
-        Player killer = ent.getKiller();
-        if (killer != null) {
-            plugin.discoveries().record(
-                    plugin.teams().discoveryKey(killer.getUniqueId()),
-                    DiscoveryTracker.SourceKey.of(ent.getType()),
-                    mapped);
+            if (teamKey != null) {
+                plugin.discoveries().record(teamKey, DiscoveryTracker.SourceKey.of(ent.getType()), origType, mapped);
+            }
         }
     }
 }

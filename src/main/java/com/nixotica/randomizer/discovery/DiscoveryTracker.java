@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.logging.Level;
@@ -33,7 +34,8 @@ public class DiscoveryTracker {
 
     private final RandomizerPlugin plugin;
     private final File file;
-    /** discoveryKey -> set of encoded "sourceKey->droppedMaterial" edges. */
+
+    /** discoveryKey -> set of encoded triples "source->origDrop->mappedDrop". */
     private final Map<String, Set<String>> discoveries = new HashMap<>();
 
     public DiscoveryTracker(RandomizerPlugin plugin) {
@@ -41,21 +43,26 @@ public class DiscoveryTracker {
         this.file = new File(plugin.getDataFolder(), "discoveries.yml");
     }
 
-    public boolean isDiscovered(String teamKey, SourceKey src) {
-        Set<String> edges = discoveries.get(teamKey);
-        if (edges == null) return false;
-        String prefix = src.encode() + "->";
-        for (String e : edges) if (e.startsWith(prefix)) return true;
-        return false;
-    }
-
-    public void record(String teamKey, SourceKey src, Material dropped) {
+    public void record(String teamKey, SourceKey src, Material origDrop, Material mapped) {
+        String encoded = src.encode() + "->" + origDrop.name() + "->" + mapped.name();
         Set<String> edges = discoveries.computeIfAbsent(teamKey, k -> new HashSet<>());
-        if (edges.add(src.encode() + "->" + dropped.name())) save();
+        if (edges.add(encoded)) save();
     }
 
-    public Set<String> discoveredEdges(String teamKey) {
-        return discoveries.getOrDefault(teamKey, Collections.emptySet());
+    /** Mapped materials the team has observed dropping from this source (any vanilla slot). */
+    public Set<Material> discoveredDrops(String teamKey, SourceKey src) {
+        Set<String> edges = discoveries.get(teamKey);
+        if (edges == null) return Collections.emptySet();
+        String prefix = src.encode() + "->";
+        Set<Material> out = new LinkedHashSet<>();
+        for (String e : edges) {
+            if (!e.startsWith(prefix)) continue;
+            int last = e.lastIndexOf("->");
+            if (last < prefix.length()) continue;
+            String mapped = e.substring(last + 2);
+            try { out.add(Material.valueOf(mapped)); } catch (IllegalArgumentException ignored) {}
+        }
+        return out;
     }
 
     public void clearAll() {

@@ -16,7 +16,7 @@ import java.util.stream.Collectors;
 
 public class RandomizerCommand implements CommandExecutor, TabCompleter {
 
-    private static final List<String> TOP = List.of("start", "stop", "new", "status", "team", "graph");
+    private static final List<String> TOP = List.of("start", "stop", "new", "status", "team");
     private static final List<String> TEAM_SUB = List.of("create", "join", "accept", "leave", "list", "invite");
 
     private final RandomizerPlugin plugin;
@@ -34,7 +34,6 @@ public class RandomizerCommand implements CommandExecutor, TabCompleter {
             case "new" -> adminNew(s);
             case "status" -> status(s);
             case "team" -> team(s, a);
-            case "graph" -> graph(s);
             default -> usage(s);
         }
         return true;
@@ -60,13 +59,14 @@ public class RandomizerCommand implements CommandExecutor, TabCompleter {
         if (!s.hasPermission("randomizer.admin")) { deny(s); return; }
         plugin.mappings().regenerate();
         plugin.discoveries().clearAll();
-        plugin.getServer().broadcastMessage(ChatColor.AQUA + "[Randomizer] New mappings generated; all discoveries cleared.");
+        plugin.craftUsage().clearAll();
+        plugin.getServer().broadcastMessage(ChatColor.AQUA + "[Randomizer] New mappings generated; all discoveries and craft history cleared.");
     }
 
     private void status(CommandSender s) {
         s.sendMessage(ChatColor.AQUA + "Randomizer: " + (plugin.isActive() ? "ACTIVE" : "stopped"));
-        s.sendMessage(ChatColor.GRAY + "Block mappings: " + plugin.mappings().blockMap().size());
-        s.sendMessage(ChatColor.GRAY + "Entity mappings: " + plugin.mappings().entityMap().size());
+        s.sendMessage(ChatColor.GRAY + "Block drop edges: " + plugin.mappings().totalBlockEdges());
+        s.sendMessage(ChatColor.GRAY + "Entity drop edges: " + plugin.mappings().totalEntityEdges());
     }
 
     private void team(CommandSender s, String[] a) {
@@ -115,13 +115,8 @@ public class RandomizerCommand implements CommandExecutor, TabCompleter {
         }
     }
 
-    private void graph(CommandSender s) {
-        if (!(s instanceof Player p)) { s.sendMessage("Players only."); return; }
-        plugin.graphGui().open(p);
-    }
-
     private void usage(CommandSender s) {
-        s.sendMessage(ChatColor.AQUA + "/randomizer start|stop|new|status|graph");
+        s.sendMessage(ChatColor.AQUA + "/randomizer start|stop|new|status");
         s.sendMessage(ChatColor.AQUA + "/randomizer team create|join|accept|leave|list|invite [args]");
     }
 

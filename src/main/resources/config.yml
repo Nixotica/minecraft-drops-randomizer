@@ -19,3 +19,62 @@ excluded-source-entities:
   - ITEM_FRAME
   - GLOW_ITEM_FRAME
   - PAINTING
+
+# Target items that must be reachable without already having progressed past the overworld.
+# These are put at the front of the mapping queue so the first common sources a player breaks
+# claim them first. Without this, blaze rod or ender pearl could land on a nether/end source
+# and create a circular dependency.
+progression-targets:
+  - IRON_INGOT
+  - FLINT
+  - BUCKET
+  - FLINT_AND_STEEL
+  - DIAMOND
+  - BLAZE_ROD
+  - BLAZE_POWDER
+  - ENDER_PEARL
+  - ENDER_EYE
+
+# Sources that will NOT receive a progression target (they get a regular target instead).
+# Prevents progression items from being assigned to drops that are only reachable once the
+# player already has a way into the nether or end.
+progression-restricted-blocks:
+  - NETHERRACK
+  - SOUL_SAND
+  - SOUL_SOIL
+  - NETHER_QUARTZ_ORE
+  - NETHER_GOLD_ORE
+  - GLOWSTONE
+  - BLACKSTONE
+  - BASALT
+  - CRIMSON_NYLIUM
+  - WARPED_NYLIUM
+  - NETHER_WART
+  - NETHER_WART_BLOCK
+  - WARPED_WART_BLOCK
+  - SHROOMLIGHT
+  - ANCIENT_DEBRIS
+  - OBSIDIAN
+  - CRYING_OBSIDIAN
+  - END_STONE
+  - PURPUR_BLOCK
+  - CHORUS_PLANT
+  - CHORUS_FLOWER
+
+progression-restricted-entities:
+  - BLAZE
+  - GHAST
+  - WITHER_SKELETON
+  - PIGLIN
+  - PIGLIN_BRUTE
+  - HOGLIN
+  - ZOGLIN
+  - ZOMBIFIED_PIGLIN
+  - MAGMA_CUBE
+  - STRIDER
+  - ENDERMAN
+  - ENDERMITE
+  - ENDER_DRAGON
+  - SHULKER
+  - WITHER
+  - PHANTOM

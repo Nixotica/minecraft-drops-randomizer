@@ -1,14 +1,18 @@
 package com.nixotica.randomizer;
 
+import com.nixotica.randomizer.bookmark.BookmarkManager;
+import com.nixotica.randomizer.command.BookmarkCommand;
 import com.nixotica.randomizer.command.RandomizerCommand;
+import com.nixotica.randomizer.craft.CraftUsageTracker;
 import com.nixotica.randomizer.discovery.DiscoveryTracker;
 import com.nixotica.randomizer.graph.ProgressionGraph;
 import com.nixotica.randomizer.listener.BlockDropListener;
+import com.nixotica.randomizer.listener.CraftUsageListener;
 import com.nixotica.randomizer.listener.EntityDropListener;
 import com.nixotica.randomizer.mapping.MappingManager;
 import com.nixotica.randomizer.team.TeamManager;
 import com.nixotica.randomizer.ui.ActionBarService;
-import com.nixotica.randomizer.ui.GraphGui;
+import com.nixotica.randomizer.ui.PathSidebarService;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -22,8 +26,10 @@ public class RandomizerPlugin extends JavaPlugin {
     private TeamManager teamManager;
     private DiscoveryTracker discoveryTracker;
     private ProgressionGraph progressionGraph;
+    private BookmarkManager bookmarkManager;
+    private CraftUsageTracker craftUsageTracker;
     private ActionBarService actionBarService;
-    private GraphGui graphGui;
+    private PathSidebarService pathSidebarService;
 
     private File stateFile;
     private boolean active;
@@ -43,19 +49,30 @@ public class RandomizerPlugin extends JavaPlugin {
         discoveryTracker = new DiscoveryTracker(this);
         discoveryTracker.load();
 
+        bookmarkManager = new BookmarkManager(this);
+        bookmarkManager.load();
+
+        craftUsageTracker = new CraftUsageTracker(this);
+        craftUsageTracker.load();
+
         progressionGraph = new ProgressionGraph(this);
-        graphGui = new GraphGui(this);
+        pathSidebarService = new PathSidebarService(this);
         loadState();
 
         getServer().getPluginManager().registerEvents(new BlockDropListener(this), this);
         getServer().getPluginManager().registerEvents(new EntityDropListener(this), this);
-        getServer().getPluginManager().registerEvents(graphGui, this);
+        getServer().getPluginManager().registerEvents(new CraftUsageListener(this), this);
 
-        RandomizerCommand cmd = new RandomizerCommand(this);
-        Objects.requireNonNull(getCommand("randomizer")).setExecutor(cmd);
-        Objects.requireNonNull(getCommand("randomizer")).setTabCompleter(cmd);
+        RandomizerCommand rc = new RandomizerCommand(this);
+        Objects.requireNonNull(getCommand("randomizer")).setExecutor(rc);
+        Objects.requireNonNull(getCommand("randomizer")).setTabCompleter(rc);
+
+        BookmarkCommand bc = new BookmarkCommand(this);
+        Objects.requireNonNull(getCommand("bookmark")).setExecutor(bc);
+        Objects.requireNonNull(getCommand("bookmark")).setTabCompleter(bc);
 
         actionBarService = new ActionBarService(this);
+        getServer().getPluginManager().registerEvents(actionBarService, this);
         actionBarService.start();
 
         getLogger().info("Randomizer enabled (active=" + active + ")");
@@ -64,9 +81,12 @@ public class RandomizerPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         if (actionBarService != null) actionBarService.stop();
+        if (pathSidebarService != null) pathSidebarService.clearAll();
         if (mappingManager != null) mappingManager.save();
         if (teamManager != null) teamManager.save();
         if (discoveryTracker != null) discoveryTracker.save();
+        if (bookmarkManager != null) bookmarkManager.save();
+        if (craftUsageTracker != null) craftUsageTracker.save();
         saveState();
     }
 
@@ -74,7 +94,9 @@ public class RandomizerPlugin extends JavaPlugin {
     public TeamManager teams() { return teamManager; }
     public DiscoveryTracker discoveries() { return discoveryTracker; }
     public ProgressionGraph graph() { return progressionGraph; }
-    public GraphGui graphGui() { return graphGui; }
+    public BookmarkManager bookmarks() { return bookmarkManager; }
+    public CraftUsageTracker craftUsage() { return craftUsageTracker; }
+    public PathSidebarService sidebar() { return pathSidebarService; }
 
     public boolean isActive() { return active; }
     public void setActive(boolean v) { this.active = v; saveState(); }
