@@ -1,0 +1,21 @@
+# Randomizer plugin configuration.
+
+# Interval (in ticks) between action-bar lookup updates. 20 ticks = 1 second.
+action-bar-interval-ticks: 5
+
+# Max distance (blocks) to raytrace for the player's target block/entity.
+lookup-range: 6
+
+# Materials excluded from the target-item pool (beyond the automatic exclusion
+# of air/technical/legacy materials). Add by Material enum name.
+excluded-target-materials: []
+
+# Block materials excluded as randomization sources.
+excluded-source-blocks: []
+
+# Entity types excluded as randomization sources.
+excluded-source-entities:
+  - ARMOR_STAND
+  - ITEM_FRAME
+  - GLOW_ITEM_FRAME
+  - PAINTING

@@ -1,0 +1,23 @@
+name: Randomizer
+version: ${project.version}
+main: com.nixotica.randomizer.RandomizerPlugin
+api-version: '1.21'
+author: nixotica
+description: Server-wide randomized loot tables with team-shared discovery graph.
+
+commands:
+  randomizer:
+    description: Control the randomizer plugin.
+    usage: |
+      /randomizer start|stop|new
+      /randomizer team create|join|leave|list|invite [args]
+      /randomizer graph
+    aliases: [rand, rdm]
+
+permissions:
+  randomizer.admin:
+    description: Allows start/stop/new and other administrative actions.
+    default: op
+  randomizer.use:
+    description: Allows using the graph GUI, team commands, and receiving lookup hints.
+    default: true

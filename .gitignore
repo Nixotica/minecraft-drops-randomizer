@@ -1,0 +1,27 @@
+# Maven
+target/
+*.jar
+!scripts/*.jar
+
+# Local test server (created by scripts/run-server.sh)
+run/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.project
+.classpath
+.settings/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Nix build outputs
+result
+result-*
+
+# Java
+*.class
+hs_err_pid*.log

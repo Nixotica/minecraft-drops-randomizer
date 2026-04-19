@@ -1,0 +1,88 @@
+package com.nixotica.randomizer.discovery;
+
+import com.nixotica.randomizer.RandomizerPlugin;
+import org.bukkit.Material;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.EntityType;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.logging.Level;
+
+public class DiscoveryTracker {
+    public enum SourceKind { BLOCK, ENTITY }
+
+    public static final class SourceKey {
+        public final SourceKind kind;
+        public final String name;
+
+        private SourceKey(SourceKind kind, String name) { this.kind = kind; this.name = name; }
+
+        public static SourceKey of(Material m) { return new SourceKey(SourceKind.BLOCK, m.name()); }
+        public static SourceKey of(EntityType t) { return new SourceKey(SourceKind.ENTITY, t.name()); }
+
+        public String encode() { return kind.name().toLowerCase() + ":" + name; }
+    }
+
+    private final RandomizerPlugin plugin;
+    private final File file;
+    /** discoveryKey -> set of encoded "sourceKey->droppedMaterial" edges. */
+    private final Map<String, Set<String>> discoveries = new HashMap<>();
+
+    public DiscoveryTracker(RandomizerPlugin plugin) {
+        this.plugin = plugin;
+        this.file = new File(plugin.getDataFolder(), "discoveries.yml");
+    }
+
+    public boolean isDiscovered(String teamKey, SourceKey src) {
+        Set<String> edges = discoveries.get(teamKey);
+        if (edges == null) return false;
+        String prefix = src.encode() + "->";
+        for (String e : edges) if (e.startsWith(prefix)) return true;
+        return false;
+    }
+
+    public void record(String teamKey, SourceKey src, Material dropped) {
+        Set<String> edges = discoveries.computeIfAbsent(teamKey, k -> new HashSet<>());
+        if (edges.add(src.encode() + "->" + dropped.name())) save();
+    }
+
+    public Set<String> discoveredEdges(String teamKey) {
+        return discoveries.getOrDefault(teamKey, Collections.emptySet());
+    }
+
+    public void clearAll() {
+        discoveries.clear();
+        save();
+    }
+
+    public void load() {
+        if (!file.exists()) return;
+        YamlConfiguration cfg = YamlConfiguration.loadConfiguration(file);
+        ConfigurationSection sec = cfg.getConfigurationSection("by-team");
+        if (sec == null) return;
+        for (String key : sec.getKeys(false)) {
+            discoveries.put(key, new HashSet<>(sec.getStringList(key)));
+        }
+    }
+
+    public void save() {
+        YamlConfiguration cfg = new YamlConfiguration();
+        for (Map.Entry<String, Set<String>> e : discoveries.entrySet()) {
+            cfg.set("by-team." + e.getKey(), new ArrayList<>(e.getValue()));
+        }
+        try {
+            plugin.getDataFolder().mkdirs();
+            cfg.save(file);
+        } catch (IOException ex) {
+            plugin.getLogger().log(Level.SEVERE, "Failed to save discoveries.yml", ex);
+        }
+    }
+}
