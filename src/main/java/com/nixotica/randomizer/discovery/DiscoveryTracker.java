@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
@@ -30,6 +31,15 @@ public class DiscoveryTracker {
         public static SourceKey of(EntityType t) { return new SourceKey(SourceKind.ENTITY, t.name()); }
 
         public String encode() { return kind.name().toLowerCase() + ":" + name; }
+
+        public static SourceKey decode(String encoded) {
+            int colon = encoded.indexOf(':');
+            if (colon < 0) return null;
+            SourceKind kind;
+            try { kind = SourceKind.valueOf(encoded.substring(0, colon).toUpperCase()); }
+            catch (IllegalArgumentException e) { return null; }
+            return new SourceKey(kind, encoded.substring(colon + 1));
+        }
     }
 
     private final RandomizerPlugin plugin;
@@ -47,6 +57,24 @@ public class DiscoveryTracker {
         String encoded = src.encode() + "->" + origDrop.name() + "->" + mapped.name();
         Set<String> edges = discoveries.computeIfAbsent(teamKey, k -> new HashSet<>());
         if (edges.add(encoded)) save();
+    }
+
+    /** Sources the team has observed dropping {@code mapped} (reverse lookup). */
+    public Set<SourceKey> reverseSources(String teamKey, Material mapped) {
+        Set<String> edges = discoveries.get(teamKey);
+        if (edges == null) return Collections.emptySet();
+        String suffix = "->" + mapped.name();
+        LinkedHashMap<String, SourceKey> out = new LinkedHashMap<>();
+        for (String e : edges) {
+            if (!e.endsWith(suffix)) continue;
+            int firstArrow = e.indexOf("->");
+            if (firstArrow < 0) continue;
+            String srcEncoded = e.substring(0, firstArrow);
+            if (out.containsKey(srcEncoded)) continue;
+            SourceKey src = SourceKey.decode(srcEncoded);
+            if (src != null) out.put(srcEncoded, src);
+        }
+        return new LinkedHashSet<>(out.values());
     }
 
     /** Mapped materials the team has observed dropping from this source (any vanilla slot). */

@@ -83,7 +83,8 @@ public class ProgressionGraph {
      *   - CRAFT: `ingredient -> result` only for recipes whose NamespacedKey is in the team's
      *     used-recipe set (tracked by {@link com.nixotica.randomizer.craft.CraftUsageTracker}).
      */
-    public List<PathStep> shortestPath(Node from, Material target, String teamKey, int maxDepth) {
+    public List<PathStep> shortestPath(Node from, Material target, String teamKey, int maxDepth,
+                                       boolean fromInInventory) {
         if (from.isMaterial() && from.material == target) return Collections.emptyList();
 
         Set<String> usedRecipes = plugin.craftUsage().used(teamKey);
@@ -101,7 +102,12 @@ public class ProgressionGraph {
             int d = depth.get(cur);
             if (d >= maxDepth) continue;
 
-            for (Map.Entry<Node, PathStep> neighbor : neighbors(cur, teamKey, usedRecipes).entrySet()) {
+            // CRAFT edges are gated behind "node represents an item I hold". The starting node
+            // may be a block you're looking at (not in inventory); subsequent nodes are always
+            // reached via DROP, so they are implicitly in inventory and can craft freely.
+            boolean allowCraft = d > 0 || fromInInventory;
+
+            for (Map.Entry<Node, PathStep> neighbor : neighbors(cur, teamKey, usedRecipes, allowCraft).entrySet()) {
                 Node next = neighbor.getKey();
                 if (depth.containsKey(next)) continue;
                 depth.put(next, d + 1);
@@ -126,15 +132,17 @@ public class ProgressionGraph {
         return out;
     }
 
-    private Map<Node, PathStep> neighbors(Node n, String teamKey, Set<String> usedRecipes) {
+    private Map<Node, PathStep> neighbors(Node n, String teamKey, Set<String> usedRecipes, boolean allowCraft) {
         Map<Node, PathStep> out = new HashMap<>();
         if (n.isMaterial()) {
             for (Material dropped : plugin.discoveries().discoveredDrops(teamKey,
                     DiscoveryTracker.SourceKey.of(n.material))) {
                 out.putIfAbsent(Node.of(dropped), new PathStep(EdgeKind.DROP, dropped));
             }
-            for (Material crafted : craftableFrom(n.material, usedRecipes)) {
-                out.putIfAbsent(Node.of(crafted), new PathStep(EdgeKind.CRAFT, crafted));
+            if (allowCraft) {
+                for (Material crafted : craftableFrom(n.material, usedRecipes)) {
+                    out.putIfAbsent(Node.of(crafted), new PathStep(EdgeKind.CRAFT, crafted));
+                }
             }
         } else if (n.isEntity()) {
             for (Material dropped : plugin.discoveries().discoveredDrops(teamKey,

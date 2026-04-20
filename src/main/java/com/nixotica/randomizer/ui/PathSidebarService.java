@@ -31,7 +31,7 @@ public class PathSidebarService {
 
     public PathSidebarService(RandomizerPlugin plugin) { this.plugin = plugin; }
 
-    public void update(Player p, ProgressionGraph.Node focused) {
+    public void update(Player p, ProgressionGraph.Node focused, boolean focusIsInInventory) {
         Set<Material> bookmarks = plugin.bookmarks().get(p.getUniqueId());
         if (focused == null || bookmarks.isEmpty()) { clear(p); return; }
 
@@ -39,7 +39,8 @@ public class PathSidebarService {
         Material bestTarget = null;
         List<ProgressionGraph.PathStep> bestPath = null;
         for (Material goal : bookmarks) {
-            List<ProgressionGraph.PathStep> path = plugin.graph().shortestPath(focused, goal, teamKey, 10);
+            List<ProgressionGraph.PathStep> path =
+                    plugin.graph().shortestPath(focused, goal, teamKey, 10, focusIsInInventory);
             if (path == null || path.isEmpty()) continue;
             if (bestPath == null || path.size() < bestPath.size()) {
                 bestTarget = goal;

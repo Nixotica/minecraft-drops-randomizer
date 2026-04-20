@@ -23,6 +23,7 @@ public class EntityDropListener implements Listener {
         if (!plugin.isActive()) return;
         if (!plugin.mappings().hasMappings()) return;
         LivingEntity ent = e.getEntity();
+        if (ent instanceof Player) return;
         List<ItemStack> drops = e.getDrops();
         if (drops.isEmpty()) return;
 

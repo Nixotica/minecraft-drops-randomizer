@@ -7,12 +7,14 @@ import net.md_5.bungee.api.ChatMessageType;
 import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.boss.BarColor;
 import org.bukkit.boss.BarStyle;
 import org.bukkit.boss.BossBar;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -20,11 +22,11 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitTask;
-import org.bukkit.util.RayTraceResult;
+import org.bukkit.util.Vector;
 
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 public class ActionBarService implements Listener {
@@ -57,12 +59,12 @@ public class ActionBarService implements Listener {
             return;
         }
         double range = plugin.getConfig().getDouble("lookup-range", 6.0);
+        double coneAngle = Math.toRadians(plugin.getConfig().getDouble("entity-look-angle-degrees", 12.0));
         for (Player p : plugin.getServer().getOnlinePlayers()) {
             String teamKey = plugin.teams().discoveryKey(p.getUniqueId());
 
             ProgressionGraph.Node held = resolveHeld(p);
-            ProgressionGraph.Node looked = resolveLooked(p, range);
-            // Suppress the boss bar when held and looked-at are the same thing.
+            ProgressionGraph.Node looked = resolveLooked(p, range, coneAngle);
             if (held != null && looked != null && held.equals(looked)) looked = null;
 
             String heldMsg = held == null ? null : format(held, teamKey);
@@ -70,9 +72,9 @@ public class ActionBarService implements Listener {
 
             updateLookBar(p, looked, teamKey);
 
-            // Sidebar pathfinding uses looked-at if available, else held.
             ProgressionGraph.Node focused = looked != null ? looked : held;
-            plugin.sidebar().update(p, focused);
+            boolean focusIsInInventory = looked == null;
+            plugin.sidebar().update(p, focused, focusIsInInventory);
         }
     }
 
@@ -82,21 +84,49 @@ public class ActionBarService implements Listener {
         return ProgressionGraph.Node.of(held.getType());
     }
 
-    private ProgressionGraph.Node resolveLooked(Player p, double range) {
-        Block target = p.getTargetBlockExact((int) Math.ceil(range));
-        if (target != null && target.getType() != Material.AIR) {
-            return ProgressionGraph.Node.of(target.getType());
+    private ProgressionGraph.Node resolveLooked(Player p, double range, double coneAngle) {
+        Location eye = p.getEyeLocation();
+
+        Block block = p.getTargetBlockExact((int) Math.ceil(range));
+        double blockDist = Double.POSITIVE_INFINITY;
+        if (block != null && block.getType() != Material.AIR) {
+            blockDist = eye.toVector().distance(
+                    block.getLocation().toVector().add(new Vector(0.5, 0.5, 0.5)));
         }
-        RayTraceResult entityHit = p.getWorld().rayTraceEntities(
-                p.getEyeLocation(),
-                p.getEyeLocation().getDirection(),
-                range,
-                e -> e instanceof LivingEntity && !e.equals(p));
-        if (entityHit != null && entityHit.getHitEntity() != null) {
-            Entity hit = entityHit.getHitEntity();
-            return ProgressionGraph.Node.of(hit.getType());
-        }
+
+        // An entity only wins if it sits closer than any block on the line of sight; otherwise
+        // the block is occluding it. Passing blockDist as the max range for the cone search
+        // enforces this without a second distance comparison.
+        LivingEntity ent = findLookedEntity(p, Math.min(range, blockDist), coneAngle);
+        if (ent != null) return ProgressionGraph.Node.of(ent.getType());
+        if (block != null && block.getType() != Material.AIR) return ProgressionGraph.Node.of(block.getType());
         return null;
+    }
+
+    /**
+     * Picks the living entity the player is "looking at" using an angular-cone search rather than a
+     * bounding-box raytrace. rayTraceEntities is flaky against small/narrow hitboxes (bats, spiders,
+     * silverfish); this approach is more forgiving and matches how Minecraft's own cursor leniency
+     * tends to feel in practice. Players are excluded — they aren't part of the loot table.
+     */
+    private LivingEntity findLookedEntity(Player p, double range, double coneAngle) {
+        Location eye = p.getEyeLocation();
+        Vector look = eye.getDirection();
+        LivingEntity best = null;
+        double bestDist = Double.MAX_VALUE;
+        for (Entity e : p.getNearbyEntities(range, range, range)) {
+            if (!(e instanceof LivingEntity le)) continue;
+            if (e instanceof Player) continue;
+            if (e.equals(p)) continue;
+            Vector center = e.getLocation().toVector().add(new Vector(0, e.getHeight() / 2.0, 0));
+            Vector to = center.clone().subtract(eye.toVector());
+            double dist = to.length();
+            if (dist < 1e-6 || dist > range) continue;
+            double angle = look.angle(to);
+            if (angle > coneAngle) continue;
+            if (dist < bestDist) { bestDist = dist; best = le; }
+        }
+        return best;
     }
 
     private void updateLookBar(Player p, ProgressionGraph.Node looked, String teamKey) {
@@ -117,39 +147,59 @@ public class ActionBarService implements Listener {
     }
 
     private String format(ProgressionGraph.Node node, String teamKey) {
-        DiscoveryTracker.SourceKey src;
-        String srcName;
-        if (node.isMaterial()) {
-            src = DiscoveryTracker.SourceKey.of(node.material);
-            srcName = prettyName(node.material.name());
-        } else {
-            src = DiscoveryTracker.SourceKey.of(node.entity);
-            srcName = prettyName(node.entity.name());
-        }
-
-        List<Material> discovered = List.copyOf(plugin.discoveries().discoveredDrops(teamKey, src));
-
-        if (discovered.isEmpty()) {
-            if (!sourceIsKnown(node)) return null;
-            return ChatColor.AQUA + srcName + ChatColor.GRAY + " → " + ChatColor.YELLOW + "???";
-        }
-
-        StringBuilder tail = new StringBuilder();
-        for (int i = 0; i < discovered.size(); i++) {
-            if (i > 0) tail.append(ChatColor.GRAY).append(", ");
-            tail.append(ChatColor.YELLOW).append(prettyName(discovered.get(i).name()));
-        }
-        return ChatColor.AQUA + srcName + ChatColor.GRAY + " → " + tail;
+        if (node.isMaterial()) return formatMaterial(node.material, teamKey);
+        return formatEntity(node.entity, teamKey);
     }
 
-    private boolean sourceIsKnown(ProgressionGraph.Node node) {
-        if (node.isMaterial()) {
-            Material m = node.material;
-            if (!plugin.mappings().forBlock(m).isEmpty()) return true;
-            return m.isBlock() && !m.isAir();
-        } else {
-            return !plugin.mappings().forEntity(node.entity).isEmpty();
+    private String formatMaterial(Material mat, String teamKey) {
+        DiscoveryTracker.SourceKey srcKey = DiscoveryTracker.SourceKey.of(mat);
+        Set<Material> drops = plugin.discoveries().discoveredDrops(teamKey, srcKey);
+        Set<DiscoveryTracker.SourceKey> sources = plugin.discoveries().reverseSources(teamKey, mat);
+
+        boolean canBeSource = mat.isBlock() && !mat.isAir();
+        String name = prettyName(mat.name());
+
+        StringBuilder sb = new StringBuilder();
+        sb.append(ChatColor.YELLOW).append(sources.isEmpty() ? "???" : joinSources(sources));
+        sb.append(ChatColor.GRAY).append(" → ");
+        sb.append(ChatColor.AQUA).append(name);
+        if (canBeSource) {
+            sb.append(ChatColor.GRAY).append(" → ");
+            sb.append(ChatColor.YELLOW).append(drops.isEmpty() ? "???" : joinMaterials(drops));
         }
+        return sb.toString();
+    }
+
+    private String formatEntity(EntityType type, String teamKey) {
+        DiscoveryTracker.SourceKey srcKey = DiscoveryTracker.SourceKey.of(type);
+        Set<Material> drops = plugin.discoveries().discoveredDrops(teamKey, srcKey);
+        if (drops.isEmpty() && plugin.mappings().forEntity(type).isEmpty()) return null;
+
+        String name = prettyName(type.name());
+        return ChatColor.AQUA + name + ChatColor.GRAY + " → "
+                + ChatColor.YELLOW + (drops.isEmpty() ? "???" : joinMaterials(drops));
+    }
+
+    private static String joinMaterials(Set<Material> mats) {
+        StringBuilder sb = new StringBuilder();
+        boolean first = true;
+        for (Material m : mats) {
+            if (!first) sb.append(ChatColor.GRAY).append(", ").append(ChatColor.YELLOW);
+            sb.append(prettyName(m.name()));
+            first = false;
+        }
+        return sb.toString();
+    }
+
+    private static String joinSources(Set<DiscoveryTracker.SourceKey> sources) {
+        StringBuilder sb = new StringBuilder();
+        boolean first = true;
+        for (DiscoveryTracker.SourceKey s : sources) {
+            if (!first) sb.append(ChatColor.GRAY).append(", ").append(ChatColor.YELLOW);
+            sb.append(prettyName(s.name));
+            first = false;
+        }
+        return sb.toString();
     }
 
     private static void sendActionBar(Player p, String msg) {

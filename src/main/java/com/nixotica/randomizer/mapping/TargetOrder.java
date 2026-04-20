@@ -5,15 +5,12 @@ import org.bukkit.Material;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** Produces the two shuffled target pools (progression + regular) the MappingManager walks. */
+/** Produces the single shuffled target pool the MappingManager walks. */
 public class TargetOrder {
-
-    public record Queues(List<Material> progression, List<Material> regular) {}
 
     private final RandomizerPlugin plugin;
 
@@ -21,32 +18,21 @@ public class TargetOrder {
         this.plugin = plugin;
     }
 
-    public Queues build() {
+    public List<Material> build() {
         Set<String> excluded = new HashSet<>(plugin.getConfig().getStringList("excluded-target-materials"));
 
-        Set<Material> progressionSet = EnumSet.noneOf(Material.class);
-        for (String name : plugin.getConfig().getStringList("progression-targets")) {
-            try { progressionSet.add(Material.valueOf(name)); }
-            catch (IllegalArgumentException ignored) {}
-        }
-
-        List<Material> progression = new ArrayList<>();
-        List<Material> regular = new ArrayList<>();
-
+        List<Material> out = new ArrayList<>();
         for (Material m : Material.values()) {
             if (m.isLegacy()) continue;
             if (m.isAir()) continue;
             if (!m.isItem()) continue;
             if (excluded.contains(m.name())) continue;
-            if (progressionSet.contains(m)) progression.add(m);
-            else regular.add(m);
+            if (m.name().endsWith("_SPAWN_EGG")) continue;
+            out.add(m);
         }
 
-        Collections.shuffle(progression);
-        Collections.shuffle(regular);
-
-        plugin.getLogger().info("Target queues built: " + progression.size() + " progression, "
-                + regular.size() + " regular.");
-        return new Queues(progression, regular);
+        Collections.shuffle(out);
+        plugin.getLogger().info("Target pool built: " + out.size() + " materials.");
+        return out;
     }
 }
