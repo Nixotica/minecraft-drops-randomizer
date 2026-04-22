@@ -7,7 +7,7 @@
 
     <groupId>com.nixotica</groupId>
     <artifactId>randomizer-plugin</artifactId>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
     <packaging>jar</packaging>
     <name>Randomizer</name>
     <description>Server-wide randomized loot tables for Spigot/Paper 1.21</description>
